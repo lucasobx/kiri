@@ -3,7 +3,7 @@
 #   sh install-full.sh status    prints "light VERSION", or "full" when a full install is on this machine
 #   sh install-full.sh launch    opens a terminal that runs "install-full.sh run" (the releases page when there is none)
 # and "run" is what the terminal shows, step by step: it downloads kiri_X.tar.gz of the release that matches this script's
-# version from github.com/SeniorMatt/kiri, checks its sha256 against the one GitHub publishes with the release, unpacks it
+# version from github.com/lucasobx/kiri, checks its sha256 against the one GitHub publishes with the release, unpacks it
 # to a temporary folder and runs its install.sh (which builds the effects and asks for sudo itself, only for build packages).
 # Nothing is done before the user presses the popup's button, and "run" waits for Enter before it downloads anything.
 # Test hooks: KIRI_FULL_TARBALL=/path/kiri_X.tar.gz uses that file instead of downloading, KIRI_FULL_SHA256 is its checksum,
@@ -13,7 +13,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 version=$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$here/../../metadata.json" 2>/dev/null | head -1)
 version=${version%%+*}   # a git build of the script says 1.3+git.abc1234; the release it matches is 1.3
-repo=SeniorMatt/kiri
+repo=lucasobx/kiri
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 page=https://github.com/$repo/releases
 

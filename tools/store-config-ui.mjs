@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const MARK = "kiriEffectOnly";
-const RELEASES = "https://github.com/SeniorMatt/kiri/releases";
+const RELEASES = "https://github.com/lucasobx/kiri/releases";
 const NOTICE = "This is the KDE Store version of Kiri, the script without its compiled effects. Settings that need "
     + "the effects (animations, shadows, rounded corners, the overview and a few more) are hidden. "
     + `The full version has them all: <a href="${RELEASES}">${RELEASES}</a>, or press the button below and Apply.`;

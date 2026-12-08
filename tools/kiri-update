@@ -35,7 +35,7 @@ i18nf() {
     done
     printf '%s' "$_t"
 }
-api=${KIRI_UPDATE_API:-https://api.github.com/repos/SeniorMatt/kiri/releases/latest}
+api=${KIRI_UPDATE_API:-https://api.github.com/repos/lucasobx/kiri/releases/latest}
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 state=$data/kiri
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/kiri-update
