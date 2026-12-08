@@ -1057,7 +1057,7 @@ private:
                         if (got.isValid()) {
                             const QVariantMap map = got.value();
                             const QString id = map.value(QStringLiteral("uniqueName")).toString();
-                            if (id.endsWith(QLatin1String(".desktop")) && id != QLatin1String("kiri-mode.desktop")) {
+                            if (id.endsWith(QLatin1String(".desktop"))) {
                                 m_progCandidates.append({id, map.value(QStringLiteral("friendlyName")).toString(), QString()});
                             }
                         }

@@ -87,8 +87,7 @@ the next login starts in the mode you left.
 ${B}Commands:${N}
   kiri                  Switch to Kiri mode.
   plasma                Switch to Plasma mode.
-  toggle                Switch to the other mode. This is what the shortcut
-                        Meta+Ctrl+Shift+K runs.
+  toggle                Switch to the other mode.
   status                Show the current mode, whether the Kiri script is
                         loaded and which effects are loaded.
   export [FILE]         Save your Kiri settings to FILE (default: standard
@@ -181,8 +180,7 @@ HELP
             cat <<HELP
 ${B}Usage:${N} kiri-mode [OPTIONS] toggle
 
-Switch to Plasma mode when Kiri mode is active, otherwise to Kiri mode. The
-shortcut Meta+Ctrl+Shift+K runs this command.
+Switch to Plasma mode when Kiri mode is active, otherwise to Kiri mode.
 
 ${B}Options:${N}
       --no-osd      Do not show the on-screen message.

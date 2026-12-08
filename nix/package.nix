@@ -158,22 +158,6 @@ stdenv.mkDerivation {
     install -Dm755 tools/niri2kiri.py $out/bin/niri2kiri
     patchShebangs $out/bin/niri2kiri
 
-    # the "Switch Kiri / Plasma" shortcut (Meta+Ctrl+Shift+K), as install.sh writes it
-    mkdir -p $out/share/applications
-    cat > $out/share/applications/kiri-mode.desktop <<EOF
-    [Desktop Entry]
-    Type=Application
-    Name=Switch Kiri / Plasma
-    Comment=Switch between Kiri mode and Plasma mode
-    Icon=kiri
-    Exec=$out/bin/kiri-mode toggle
-    Terminal=false
-    StartupNotify=false
-    Categories=Utility;
-    X-KDE-GlobalAccel-CommandShortcut=true
-    X-KDE-Shortcuts=Meta+Ctrl+Shift+K
-    EOF
-
     popd
 
     # the settings page is optional in effect-cpp: fail here rather than ship a package without it

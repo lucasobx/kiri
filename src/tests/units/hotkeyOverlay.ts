@@ -55,7 +55,7 @@
             ],
             [info("org.kde.dolphin.desktop", "Dolphin", "_launch", "Launch Dolphin", [key("Meta+E")])],
             [info("org.kde.kate.desktop", "Kate", "_launch", "Launch Kate", [])],
-            [info("kiri-mode.desktop", "Switch Kiri / Plasma", "_launch", "Switch Kiri / Plasma", [key("Meta+Ctrl+Shift+K")])],
+            [info("org.kde.kcalc.desktop", "KCalc", "_launch", "KCalc", [key("Ctrl+Alt+C")])],
         ];
         const rows = HotkeyOverlay.buildModel(kiri, others, false, "");
         const byId = (id: string) => rows.find(row => row.id === id)!;
@@ -63,18 +63,18 @@
         Assert.equalArrays(byId("focus-left").keys, ["Meta", "H"]);
         Assert.equalArrays(byId("show-hotkey-overlay").keys, ["Meta", "Shift", "/"]);
         Assert.equal(byId("focus-left").kiri, true);
-        // programs started with a Meta key, after niri's list, as "Spawn <name>"; not the capture modes, not the mode switch
+        // programs started with a Meta key, after niri's list, as "Spawn <name>"; not the capture modes
         Assert.equal(rows[rows.length - 1].title, "Spawn Dolphin");
         Assert.equal(rows[rows.length - 1].component, "org.kde.dolphin.desktop");
         Assert.equal(rows[rows.length - 1].kiri, false);
-        Assert.equal(rows.some(row => row.title === "Spawn Konsole" || row.title.includes("Plasma") || row.title === "Spawn Kate"), false);
+        Assert.equal(rows.some(row => row.title === "Spawn Konsole" || row.title === "Spawn KCalc" || row.title === "Spawn Kate"), false);
         // actions that are not in niri's list are not there until they get a title
         Assert.equal(rows.some(row => row.id === "column-toggle-tabbed"), false);
 
         // hotkey-overlay-title: a title adds and renames, null hides, true adds with the own title
         const custom = HotkeyOverlay.buildModel(kiri, others, false, JSON.stringify({
             "column-toggle-tabbed": "Tabs", "window-close": "Close it", "focus-left": null,
-            "org.kde.konsole.desktop": "Terminal", "org.kde.dolphin.desktop": null, "kiri-mode.desktop": true,
+            "org.kde.konsole.desktop": "Terminal", "org.kde.dolphin.desktop": null, "org.kde.kcalc.desktop": true,
         }));
         Assert.equal(custom.some(row => row.id === "focus-left"), false);
         Assert.equal(custom.find(row => row.id === "window-close")!.title, "Close it");
@@ -83,7 +83,7 @@
         Assert.assert(titles.indexOf("Tabs") > titles.indexOf("Open the Overview"), { message: "after the defaults" });
         Assert.equal(titles.includes("Terminal"), true);
         Assert.equal(titles.includes("Spawn Dolphin"), false);
-        Assert.equal(titles.includes("Spawn Switch Kiri / Plasma"), true);
+        Assert.equal(titles.includes("Spawn KCalc"), true);
         // broken JSON is ignored
         Assert.equal(HotkeyOverlay.buildModel(kiri, others, false, "{nope").length, rows.length);
 

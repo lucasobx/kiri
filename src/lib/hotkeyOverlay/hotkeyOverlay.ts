@@ -122,9 +122,6 @@ namespace HotkeyOverlay {
         return plainKeys(info[6]);
     }
 
-    // kiri-mode's .desktop file: its shortcut switches between Kiri and Plasma, not a program to show
-    const MODE_DESKTOP_FILE = "kiri-mode.desktop";
-
     // `kiri`: the infos of Kiri's component; `others`: the infos of every other component, one list per component.
     // Keys of other components that Kiri also has are left out: Kiri switched those actions off while it runs.
     // Like niri: its default actions, then the ones with a title of their own, then the programs started with a Meta
@@ -177,7 +174,7 @@ namespace HotkeyOverlay {
                 }
                 const keys = displayKeys(infoKeys(info).filter(key => !kiriKeys.has(key)));
                 const wanted = custom.get(component);
-                if (wanted === null || keys.length === 0 || (component === MODE_DESKTOP_FILE && wanted === undefined)
+                if (wanted === null || keys.length === 0
                     || (wanted === undefined && !keys.some(key => key.includes("Meta")))) {
                     continue;
                 }

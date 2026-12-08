@@ -117,13 +117,6 @@ const GAINED_DEFAULT_KEYS = new Set([
     "window-height-cycle-presets", "window-height-reset", "column-width-expand", "cycle-preset-widths-reverse",
 ]);
 
-// the kiri-mode switch (tools/install.sh): no Kiri action takes it
-const RESERVED_KEYS = ["Meta+Ctrl+Shift+K"];
-function withoutReserved(keys: number[]) {
-    const reserved = parseKeys(RESERVED_KEYS);
-    return keys.filter(key => !reserved.includes(key));
-}
-
 namespace KGlobalAccel {
     export const path = "/kglobalaccel";
     export const iface = "org.kde.KGlobalAccel";
@@ -226,22 +219,18 @@ class KeyBindings {
 
     private registerShortcut(shortcut: Shortcut, shortcutKeys: Record<string, string[]>, registered: () => void) {
         const actionId = [KGlobalAccel.component, shortcut.name, KGlobalAccel.componentFriendly, shortcut.description];
-        const defaultKeys = withoutReserved(parseKeys(shortcut.defaultKeys));
+        const defaultKeys = parseKeys(shortcut.defaultKeys);
         KGlobalAccel.call("doRegister", ["as"], [actionId]);
         KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [actionId, defaultKeys, KGlobalAccel.isDefault]);
         // keys typed in Kiri's settings replace the stored ones (NoAutoloading); otherwise stored keys are kept (autoloading)
-        const userKeys = withoutReserved(parseKeys(shortcutKeys[shortcut.name] ?? []));
+        const userKeys = parseKeys(shortcutKeys[shortcut.name] ?? []);
         const unbound = shortcutKeys[shortcut.name]?.length === 0;
         const flags = userKeys.length > 0 || unbound ? KGlobalAccel.setPresent | KGlobalAccel.noAutoloading : KGlobalAccel.setPresent;
         KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [actionId, userKeys.length > 0 || unbound ? userKeys : defaultKeys, flags], (storedKeys: number[]|undefined) => {
             if (this.destroyed) {
                 return;
             }
-            let keys = plainKeys(storedKeys);
-            if (withoutReserved(keys).length < keys.length) {
-                keys = withoutReserved(keys);
-                KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [actionId, keys, KGlobalAccel.setPresent | KGlobalAccel.noAutoloading]);
-            }
+            const keys = plainKeys(storedKeys);
             if (!unbound && userKeys.length === 0 && defaultKeys.length > 0 && keys.length === 0 && GAINED_DEFAULT_KEYS.has(shortcut.name)) {
                 // kglobalacceld stored "no key" for these actions earlier, so the default never took effect: set it once more
                 KGlobalAccel.call("setShortcut", ["as", "ai", "u"], [actionId, defaultKeys, KGlobalAccel.setPresent | KGlobalAccel.noAutoloading], (newKeys: number[]|undefined) => {

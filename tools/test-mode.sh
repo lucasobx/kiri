@@ -68,7 +68,7 @@ check "install: kiri-mode installed" test -x "$HOME/.local/bin/kiri-mode"
 check "install: ~/.local/bin in the session PATH" grep -qx "PATH=$HOME/.local/bin\${PATH:+:\$PATH}" "$HOME/.config/environment.d/kiri-path.conf"
 check "install: PATH env script adds ~/.local/bin once" eq "$(PATH=/usr/bin:$HOME/.local/bin sh -c ". $HOME/.config/plasma-workspace/env/kiri-path.sh; echo \$PATH")$(PATH=/usr/bin sh -c ". $HOME/.config/plasma-workspace/env/kiri-path.sh; echo \$PATH")" "/usr/bin:$HOME/.local/bin$HOME/.local/bin:/usr/bin"
 check "install: automatic updates on by default" test ! -e "$HOME/.local/share/kiri/updates-off"
-check "install: desktop file has the shortcut" grep -q "X-KDE-Shortcuts=Meta+Ctrl+Shift+K" "$HOME/.local/share/applications/kiri-mode.desktop"
+check "install: no Switch Kiri / Plasma desktop file" test ! -e "$HOME/.local/share/applications/kiri-mode.desktop"
 check "install: kwinrc does not switch Plasma effects off" eq "$(rk Plugins fadeEnabled)$(rk Plugins slideEnabled)" true
 check "install: kiri effects not enabled in kwinrc" eq "$(rk Plugins kiri_motionEnabled)" ""
 
@@ -1273,19 +1273,12 @@ check "tile: the live state is clear afterwards" eq "$(qdbus6 org.kde.KWin /Kiri
 w Script-kiri gestureBinds ""
 sed -i '/^gestureBinds=/d' "$HOME/.config/kwinrc"
 reload_swipe
-kwin_is_old() { [ "$(printf '%s\n6.7.0\n' "$(kwin_wayland --version | sed -n 's/^kwin[a-z_]* \([0-9][0-9.]*\).*/\1/p')" | sort -V | head -1)" != 6.7.0 ]; }
-for how in "toggle" "kiri" "kglobalaccel"; do
-    # KWin 6.6 (Kubuntu 26.04) does not make a kglobalaccel component of kiri-mode.desktop in the nested session: skip that way back there
-    if [ $how = kglobalaccel ] && kwin_is_old && ! qdbus6 org.kde.kglobalaccel /component/kiri_mode_desktop >/dev/null 2>&1; then
-        echo "skip windows: back from Plasma mode via kglobalaccel (KWin before 6.7 has no kiri_mode_desktop component here)"
-        continue
-    fi
+for how in "toggle" "kiri"; do
     kiri-mode plasma --no-osd; sleep 2
     check "windows: back from Plasma mode via $how: not tiled while in Plasma mode" none_tiled
     case $how in
         toggle) kiri-mode toggle --no-osd ;;
         kiri) kiri-mode kiri --no-osd ;;
-        kglobalaccel) key kiri_mode_desktop _launch ;;
     esac
     sleep 4
     check "windows: back from Plasma mode via $how: tiled" all_tiled

@@ -3,7 +3,7 @@
 #   ./install.sh
 # It builds the compiled KWin effects against the KWin you have installed (so run it again after a KWin
 # update), installs the Kiri script for your user (and the kiri_animations effect if the build fails) and the
-# kiri-mode switch (Meta+Ctrl+Shift+K), and starts in Kiri mode. Plasma's own settings stay as they are in kwinrc.
+# kiri-mode command, and starts in Kiri mode. Plasma's own settings stay as they are in kwinrc.
 # If the build fails, Kiri still works: it draws its rings itself.
 # The effects go into ~/.local/lib/qt6/plugins on every distro and are made visible to KWin with QT_PLUGIN_PATH (a new
 # login is needed once), so Kiri can rebuild them without sudo when KWin changes. sudo is only used to install the build
@@ -368,7 +368,7 @@ if $build && [ -d "$cpp" ] && { [ -z "$missing" ] || { ! $atomic && command -v p
 fi
 echo "  - install the Kiri KWin script into $data/kwin/scripts/kiri"
 $effects_only || $nixos || echo "  - add kiri-update (daily check for a new Kiri, rebuild of the effects after a KWin update; kiri-update off stops it)"
-echo "  - add the kiri-mode command to ~/.local/bin and a \"Switch Kiri / Plasma\" shortcut (Meta+Ctrl+Shift+K)"
+echo "  - add the kiri-mode command to ~/.local/bin"
 $effects_only || echo "  - add ~/.local/bin to your session's PATH (~/.config/environment.d/kiri-path.conf), so every shell finds them"
 echo "  - switch to Kiri mode. Your Plasma settings stay as they are; Kiri's own apply only in Kiri mode,"
 echo "    and kiri-mode plasma (or uninstall.sh) brings Plasma's back"
@@ -689,24 +689,8 @@ mkdir -p "$bin" "$apps"
 install -m 755 "$here/kiri-mode" "$bin/kiri-mode" 2>/dev/null || install -m 755 "$root/tools/kiri-mode" "$bin/kiri-mode"
 # the converter the settings page's "Import niri config..." button runs
 install -m 755 "$here/niri2kiri.py" "$bin/niri2kiri" 2>/dev/null || install -m 755 "$root/tools/niri2kiri.py" "$bin/niri2kiri" 2>/dev/null || true
-# Meta+Ctrl+Shift+K, unless something else already has it (kglobalacceld takes the shortcut from a .desktop file with X-KDE-Shortcuts)
-shortcut=Meta+Ctrl+Shift+K
-if [ ! -f "$apps/kiri-mode.desktop" ] && grep -rqs -- "$shortcut" "${XDG_CONFIG_HOME:-$HOME/.config}/kglobalshortcutsrc"; then
-    shortcut=
-fi
-cat >"$apps/kiri-mode.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=Switch Kiri / Plasma
-Comment=Switch between Kiri mode and Plasma mode
-Icon=kiri
-Exec="$bin/kiri-mode" toggle
-Terminal=false
-StartupNotify=false
-Categories=Utility;
-X-KDE-GlobalAccel-CommandShortcut=true
-${shortcut:+X-KDE-Shortcuts=$shortcut}
-DESKTOP
+rm -f "$apps/kiri-mode.desktop"
+qd org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.unregister kiri-mode.desktop _launch >/dev/null 2>&1 || true
 command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 # ~/.local/bin in the session's PATH, for every shell (bash, zsh and fish don't all add it themselves): environment.d is
 # read at login by Plasma's systemd session, Plasma's env script is the second way; terminals get it after a new login
@@ -853,7 +837,7 @@ if $nixos && $compiled; then
     echo "kiri-update here: after a KWin update run this again in a nix shell with the new KWin (or use the flake)."
 fi
 if $applied; then
-    echo "Kiri installed and running. Switch between Kiri and Plasma with Meta+Ctrl+Shift+K or: kiri-mode toggle"
+    echo "Kiri installed and running. Switch between Kiri and Plasma with: kiri-mode toggle"
 fi
 # zsh and fish don't add ~/.local/bin to PATH by themselves
 case ":$PATH:" in
