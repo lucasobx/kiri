@@ -422,7 +422,7 @@ if { $dry || $karousel; } && [ "$cmd" != import ]; then usage_error "--dry-run a
 
 # ---- export / import: the [Script-kiri] group of kwinrc as a plain key=value file ----
 IO_KWINRC=${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc
-# Lines of one source as records: "K<TAB>key<TAB>value" (value as KConfig reads it) or "W<TAB>warning". group: the kwinrc
+# Lines of one source as records: "K<TAB>key<TAB>value" (value with KConfig's escapes) or "W<TAB>warning". group: the kwinrc
 # group to take (a snippet header [group] of another group is skipped); all=1: lines before any header count (a plain file).
 io_parse() { # file group all
     awk -v want="$2" -v on="$3" '
@@ -441,18 +441,21 @@ io_parse() { # file group all
             k = substr($0, 1, i - 1); v = substr($0, i + 1)
             gsub(/^[ \t]+|[ \t]+$/, "", k)
             if (k !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { print "W", "line " NR ": bad key, skipped: " k; next }
-            if (v ~ /\\/) { # KConfig escapes: \\ \s \t \n \r
-                out = ""
-                while ((j = index(v, "\\")) > 0) {
-                    c = substr(v, j + 1, 1)
-                    out = out substr(v, 1, j - 1) (c == "s" ? " " : c == "t" ? "\t" : c == "n" ? "\n" : c == "r" ? "\r" : c)
-                    v = substr(v, j + 2)
-                }
-                v = out v
-            }
             print "K", k, v
         }
     ' "$1"
+}
+io_unescape() { # KConfig escapes: \\ \s \t \n \r
+    _u=$(IO_V=$1 awk 'BEGIN {
+        v = ENVIRON["IO_V"]; out = ""
+        while ((j = index(v, "\\")) > 0) {
+            c = substr(v, j + 1, 1)
+            out = out substr(v, 1, j - 1) (c == "s" ? " " : c == "t" ? "\t" : c == "n" ? "\n" : c == "r" ? "\r" : c)
+            v = substr(v, j + 2)
+        }
+        printf "%s", out v
+    }'; echo x)
+    printf '%s' "${_u%x}"
 }
 io_raw() { # lines of [Script-kiri] as they stand in kwinrc
     awk '/^\[/ { on = ($0 == "[Script-kiri]"); next } on && /^[A-Za-z0-9_][A-Za-z0-9_.-]*=/' "$IO_KWINRC"
@@ -507,6 +510,7 @@ io_import() {
             case $_k in stackColumnsByDefault | stackOffsetX | stackOffsetY) skipped=$((skipped + 1)); continue ;; esac
         fi
         n=$((n + 1))
+        case $_v in *\\*) _v=$(io_unescape "$_v"; echo x) && _v=${_v%x} ;; esac
         _old=$(kreadconfig6 --file kwinrc --group Script-kiri --key "$_k" --default "$MISSING_MARK")
         [ "$_old" = "$_v" ] && continue
         changed=$((changed + 1))

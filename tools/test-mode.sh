@@ -118,6 +118,7 @@ done
 echo "-- kiri-mode export / import"
 io=$HOME/io; mkdir -p "$io"; datadir=${XDG_DATA_HOME:-$HOME/.local/share}
 w Script-kiri animationsSlowdown 2.5; w Script-kiri key1_overview Meta+Tab; w Script-kiri tiledDesktopsRegex 'a\d b'
+rules=$(printf '[\n    {\n        "class": "(org\\\\.kde\\\\.)?a",\n        "tile": false\n    }\n]'); w Script-kiri windowRules "$rules"
 w Script-karousel gapsOuterTop 17; w Script-karousel stackOffsetX 9; w Script-karousel stackColumnsByDefault true
 kiri-mode export "$io/a.conf" >"$io/out.txt" 2>&1
 check "export: says where it wrote and how many" grep -q "^Exported [0-9][0-9]* settings to $io/a.conf" "$io/out.txt"
@@ -128,6 +129,7 @@ check "export: no group header" sh -c "! grep -q '^\[' '$io/a.conf'"
 check "export: to stdout, note on stderr" sh -c "kiri-mode export 2>'$io/err.txt' >'$io/b.conf'; grep -q '^kiri-mode: exported [0-9]* settings' '$io/err.txt' && ! grep -q exported '$io/b.conf' && grep -qx 'animationsSlowdown=2.5' '$io/b.conf'"
 check "export: file and stdout hold the same lines" sh -c "diff '$io/a.conf' '$io/b.conf'"
 w Script-kiri animationsSlowdown 9; w Script-kiri key1_overview Meta+O; kwriteconfig6 --file kwinrc --group Script-kiri --key tiledDesktopsRegex --delete
+kwriteconfig6 --file kwinrc --group Script-kiri --key windowRules --delete
 check "import --dry-run: shows old -> new" sh -c "kiri-mode import --dry-run '$io/a.conf' | grep -q 'animationsSlowdown: 9 -> 2.5'"
 check "import --dry-run: shows an unset key" sh -c "kiri-mode import -n '$io/a.conf' | grep -q 'tiledDesktopsRegex: (unset) -> a'"
 check "import --dry-run: writes nothing" eq "$(rk Script-kiri animationsSlowdown)$(rk Script-kiri key1_overview)" "9Meta+O"
@@ -135,6 +137,7 @@ check "import: restores the changed values" sh -c "kiri-mode import '$io/a.conf'
 check "import: animationsSlowdown back" eq "$(rk Script-kiri animationsSlowdown)" 2.5
 check "import: shortcut key back" eq "$(rk Script-kiri key1_overview)" Meta+Tab
 check "import: value with a backslash survives" eq "$(rk Script-kiri tiledDesktopsRegex)" 'a\d b'
+check "import: a value of several lines (windowRules) survives" eq "$(rk Script-kiri windowRules)" "$rules"
 printf '# pasted\n\n[Script-kiri]\nanimationsSlowdown=4\nthis is not a setting\n[Other]\nzzz=1\n' >"$io/p.conf"
 check "import: snippet with header imports" rc_is 0 kiri-mode import "$io/p.conf"
 check "import: snippet value written" eq "$(rk Script-kiri animationsSlowdown)" 4
@@ -233,7 +236,7 @@ plasma_state() {
 kiri_state "after install"
 check "import: reaches the running Kiri (backup file follows)" sh -c "kwriteconfig6 --file kwinrc --group Script-kiri --key animationsSlowdown 3.5; kiri-mode import '$io/a.conf' >/dev/null; sleep 3; [ \$(kreadconfig6 --file '$HOME/.config/kiri-settings-backup' --group Script-kiri --key animationsSlowdown) = 2.5 ]"
 # the import checks changed real settings: put them back so the later checks start from the defaults
-for _k in animationsSlowdown key1_overview tiledDesktopsRegex; do kwriteconfig6 --file kwinrc --group Script-kiri --key $_k --delete; done; sleep 1
+for _k in animationsSlowdown key1_overview tiledDesktopsRegex windowRules; do kwriteconfig6 --file kwinrc --group Script-kiri --key $_k --delete; done; sleep 1
 for step in plasma kiri plasma; do
     echo "-- kiri-mode $step"
     kiri-mode $step --no-osd
