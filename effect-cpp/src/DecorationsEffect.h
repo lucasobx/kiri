@@ -35,7 +35,6 @@
 #include <chrono>
 
 #include "AnimConfig.h"
-#include "BlurMatch.h"
 #include "PlasmaAccent.h"
 #include "KiriDBus.h"
 
@@ -277,8 +276,6 @@ private:
     bool m_screencastPass = false; // the pass being painted is a screencast's, not the output's
     QHash<QUuid, bool> m_viewDrawsWindow; // whether that view drew the window
     QHash<QUuid, const void *> m_textureView; // the view (output, screencast, ...) that last painted each window: its redirect texture is rendered again when another one paints it
-    bool blurredBehind(KWin::EffectWindow *w);
-    KWin::BlurMatch m_blur;
 #ifdef KIRI_BORDER_RADIUS
     // the corner radius KWin had on a window before this effect gave it Kiri's, so the blur effect rounds the blur the same way
     QHash<QUuid, KWin::BorderRadius> m_ownRadius;

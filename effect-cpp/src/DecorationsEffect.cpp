@@ -915,11 +915,6 @@ Effect::Effect()
     KWin::input()->installInputEventFilter(m_overhangFilter.get());
 }
 
-bool Effect::blurredBehind(KWin::EffectWindow *w)
-{
-    return m_blur.blurs(w);
-}
-
 #ifdef KIRI_BORDER_RADIUS
 // Blur effects round their blur with the window's corner radius; give them Kiri's while the blur effect is loaded
 void Effect::syncBlurRadius(KWin::EffectWindow *w)
@@ -2446,7 +2441,7 @@ KIRI_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const 
     }
     if (decorated(w) && !w->data(CaptureRole).toBool()) {
         const Look &fillLook = lookOf(w);
-        const bool withBackground = fillLook.background >= 0 ? fillLook.background == 1 : (!w->hasDecoration() && !blurredBehind(w));
+        const bool withBackground = fillLook.background == 1;
         if (withBackground && ((fillLook.border.enabled && fillLook.border.width > 0) || (w == m_active && fillLook.ring.enabled && fillLook.ring.width > 0))) {
             const KWin::RectF frame = w->frameGeometry();
             const KWin::RectF visual(frame.x() + data.xTranslation(), frame.y() + data.yTranslation(),
