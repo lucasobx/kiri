@@ -2116,10 +2116,16 @@ static bool isPhantom(KWin::EffectWindow *w)
         (w->window()->skipTaskbar() || w->caption().isEmpty());
 }
 
+static bool isShellSurface(KWin::EffectWindow *w)
+{
+    const KWin::Window *window = w->window();
+    return !window || !(window->inherits("KWin::XdgToplevelWindow") || window->inherits("KWin::X11Window"));
+}
+
 // windows that get a ring, a border and rounded corners; like niri, floating windows too. Menus, panels, pop-ups and windows that skip the taskbar are left alone
 bool Effect::decoratable(KWin::EffectWindow *w) const
 {
-    if (!isActive() || w->isSpecialWindow() || isPlasmaShell(w) || isPhantom(w) || kiriInvisible(w)) {
+    if (!isActive() || w->isSpecialWindow() || isPlasmaShell(w) || isPhantom(w) || kiriInvisible(w) || isShellSurface(w)) {
         return false;
     }
     if (!(w->isNormalWindow() || w->isDialog())) {
@@ -2404,7 +2410,7 @@ KIRI_PAINT_RET Effect::drawWindow(const KWin::RenderTarget &renderTarget, const 
         unredirect(w);
     }
 
-    if (isActive() && !w->data(CaptureRole).toBool() && (w->isNormalWindow() || w->isDialog()) && !isPlasmaShell(w) && !isPhantom(w)) {
+    if (isActive() && !w->data(CaptureRole).toBool() && (w->isNormalWindow() || w->isDialog()) && !isPlasmaShell(w) && !isPhantom(w) && !isShellSurface(w)) {
         const KWin::RectF f = w->frameGeometry();
         const KWin::RectF painted(f.x() + data.xTranslation(), f.y() + data.yTranslation(), f.width() * data.xScale(), f.height() * data.yScale());
         drawBackdrop(renderTarget, viewport, w, painted, deviceRegion, data.opacity());

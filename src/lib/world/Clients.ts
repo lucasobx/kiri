@@ -48,7 +48,8 @@ namespace Clients {
         return kwinClient.dock || kwinClient.desktopWindow || kwinClient.popupWindow || kwinClient.appletPopup ||
             !(kwinClient.normalWindow || kwinClient.dialog) ||
             isPlasmaShell(kwinClient) ||
-            isProhibitedClass(kwinClient);
+            isProhibitedClass(kwinClient) ||
+            isLayerShell(kwinClient);
     }
 
     // no application id and hidden from the task bar or without a title: a helper surface, not an app window (issue 109)
@@ -61,11 +62,15 @@ namespace Clients {
         return kwinClient.opacity <= 0;
     }
 
+    export function isLayerShell(kwinClient: KwinClient) {
+        return String(kwinClient).startsWith("KWin::LayerShellV1Window");
+    }
+
     // Plasma's own UI that Kiri never treats as a window: not an app's utility or tool window
     export function isPlasmaUi(kwinClient: KwinClient) {
         return kwinClient.dock || kwinClient.desktopWindow || kwinClient.popupWindow || kwinClient.appletPopup ||
             kwinClient.notification === true || kwinClient.criticalNotification === true || kwinClient.onScreenDisplay === true ||
-            isPlasmaShell(kwinClient);
+            isPlasmaShell(kwinClient) || isLayerShell(kwinClient);
     }
 
     // the window of Kiri's own settings page (opened by the settings-toggle shortcut): it floats above the strip, centered.

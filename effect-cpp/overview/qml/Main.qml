@@ -38,16 +38,20 @@ FocusScope {
     property int deskGen: 0
     Connections {
         target: KWinComponents.Workspace
-        function onWindowAdded(w) { if (w && w.desktopWindow) root.deskGen++; }
-        function onWindowRemoved(w) { if (w && w.desktopWindow) root.deskGen++; }
+        function onWindowAdded(w) { if (w && (w.desktopWindow || root.isShellSurface(w))) root.deskGen++; }
+        function onWindowRemoved(w) { if (w && (w.desktopWindow || root.isShellSurface(w))) root.deskGen++; }
     }
     // a DesktopBackground only looks its window up once, so it is made again when the desktop windows change
-    component DeskWall: Loader {
+    component DeskWall: Item {
         id: dw
         property QtObject desk
         readonly property int gen: root.deskGen
-        sourceComponent: bgComp
-        onGenChanged: { sourceComponent = null; sourceComponent = bgComp; }
+        Loader {
+            id: dwPlasma
+            anchors.fill: parent
+            sourceComponent: bgComp
+        }
+        onGenChanged: { dwPlasma.sourceComponent = null; dwPlasma.sourceComponent = bgComp; }
         Component {
             id: bgComp
             KWinComponents.DesktopBackground {
@@ -57,7 +61,38 @@ FocusScope {
                 outputName: root.outName
             }
         }
+        Repeater {
+            model: root.shellBelow
+            KWinComponents.WindowThumbnail {
+                readonly property real k: root.width > 0 ? dw.width / root.width : 1
+                readonly property rect og: root.targetScreen ? root.targetScreen.geometry : Qt.rect(0, 0, 0, 0)
+                wId: modelData.internalId
+                x: (modelData.x - og.x) * k
+                y: (modelData.y - og.y) * k
+                width: modelData.width * k
+                height: modelData.height * k
+            }
+        }
     }
+
+    function isShellSurface(w) { return w !== null && w !== undefined && String(w).indexOf("LayerShellV1Window") !== -1; }
+    function shellWindows() {
+        root.deskGen;
+        const list = [];
+        for (let i = 0; i < allWindows.count; i++) {
+            const o = allWindows.objectAt(i);
+            const w = o ? o.window : null;
+            if (!isShellSurface(w) || w.deleted || w.hidden || !w.output || w.output.name !== root.outName) {
+                continue;
+            }
+            if (w.layer <= 1) {
+                list.push(w);
+            }
+        }
+        list.sort((a, b) => a.stackingOrder - b.stackingOrder);
+        return list;
+    }
+    readonly property var shellBelow: shellWindows()
 
     // The window shadow of the normal view, drawn the same (kiri_decorations' shader, its size, offset and spread scaled with the
     // tile): it is there in every frame of the opening and closing, so the hand-over has nothing to pop in. Put in an item that
