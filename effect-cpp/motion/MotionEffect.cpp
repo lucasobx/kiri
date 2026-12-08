@@ -9,6 +9,7 @@
 #include <core/output.h>
 #include <effect/effecthandler.h>
 #include <scene/windowitem.h>
+#include <window.h>
 
 #include <QDynamicPropertyChangeEvent>
 #include <QDateTime>
@@ -42,7 +43,13 @@ constexpr double RemapHold = 0.3;
 constexpr double RemapRecent = 2.0;
 // a committed gesture close waits this long for the window to close before the window comes back
 constexpr double CommitWait = 0.45;
+constexpr int TransactionTimeoutMs = 300;
 } // namespace
+
+static bool sameSize(const QSizeF &a, const QSizeF &b)
+{
+    return std::fabs(a.width() - b.width()) < 1 && std::fabs(a.height() - b.height()) < 1;
+}
 
 static bool overviewUp()
 {
@@ -71,12 +78,26 @@ Effect::Effect()
         KWin::effects->addRepaintFull();
     });
     reconfigure(ReconfigureAll);
+    m_deadline.setSingleShot(true);
+    m_deadline.setInterval(TransactionTimeoutMs);
+    connect(&m_deadline, &QTimer::timeout, this, [this] {
+        for (auto p = m_pending.cbegin(); p != m_pending.cend(); ++p) {
+            if (const auto it = m_windows.find(p.key()); it != m_windows.end()) {
+                it->late = true;
+            }
+        }
+        release();
+    });
     KiriDBus::registerObject(QStringLiteral("/KiriMotion"), this);
     KWin::effects->setProperty("kiriMotionObject", QVariant::fromValue<QObject *>(this));
     connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, &Effect::onAdded);
     connect(KWin::effects, &KWin::EffectsHandler::windowClosed, this, &Effect::onClosed);
     connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, [this](KWin::EffectWindow *w) {
         m_windows.remove(w);
+        m_requested.remove(w);
+        if (m_pending.remove(w) && m_pending.isEmpty()) {
+            release();
+        }
         if (w == m_preview.window) {
             stopPreview();
         }
@@ -238,8 +259,8 @@ bool Effect::eventFilter(QObject *watched, QEvent *event)
         QVariantMap rects;
         for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
             WindowState &s = it.value();
-            if (s.moving || s.resizing) {
-                const KWin::RectF frame = it.key()->frameGeometry();
+            if (s.moving || s.resizing || s.held) {
+                const KWin::RectF frame = baseRect(s, it.key()->frameGeometry());
                 const QPointF offset = moveOffset(s, t);
                 const QSizeF size = paintedSize(s, frame, t);
                 rects.insert(it.key()->internalId().toString(), QRectF(frame.x() + offset.x(), frame.y() + offset.y(), size.width(), size.height()));
@@ -264,6 +285,7 @@ void Effect::stopWindow(KWin::EffectWindow *w, WindowState &s)
     }
     s.moving = false;
     s.resizing = false;
+    s.held = false;
     if (s.snapshot) {
         unredirect(w);
         s.snapshot = false;
@@ -295,6 +317,10 @@ void Effect::onAboutToChange(KWin::EffectWindow *w)
         return;
     }
     WindowState &s = *it;
+    if (m_requested.isEmpty()) {
+        QTimer::singleShot(0, this, &Effect::flushRequests);
+    }
+    m_requested.insert(w);
     if (s.openHold) {
         s.openAsked = true;
         return;
@@ -400,6 +426,11 @@ void Effect::onClosed(KWin::EffectWindow *w)
     WindowState &s = *it;
     s.openStart = -1;
     s.openHold = false;
+    s.held = false;
+    m_requested.remove(w);
+    if (m_pending.remove(w) && m_pending.isEmpty()) {
+        release();
+    }
     // under the overview the window is held as well: its tile plays the close animation and still needs the window's picture
     if (m_speed <= 0 || NiriAnim::closeAnim().isOff() || !animatable(w) || !w->isVisible() || w->skipsCloseAnimation() || (KWin::effects->activeFullScreenEffect() && !overviewUp() && !switchUp())
         || w->data(KWin::WindowClosedGrabRole).value<void *>()) {
@@ -476,6 +507,80 @@ bool Effect::anyUserResize() const
 
 void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
 {
+    bool answered = false;
+    if (const auto it = m_windows.find(w); it != m_windows.end()) {
+        const QSizeF size = w->frameGeometry().size();
+        if (!sameSize(size, old.size())) {
+            it->late = false;
+        }
+        const auto p = m_pending.find(w);
+        if (p != m_pending.end() && (!sameSize(size, *p) || sameSize(size, w->window()->moveResizeGeometry().size()))) {
+            m_pending.erase(p);
+            answered = true;
+        }
+    }
+    updateGeometry(w, old);
+    if (answered && m_pending.isEmpty() && m_requested.isEmpty()) {
+        release();
+    }
+}
+
+void Effect::flushRequests()
+{
+    const QSet<KWin::EffectWindow *> requested = std::exchange(m_requested, {});
+    if (m_speed > 0 && !anyUserResize() && !resizeSettling(now()) && !KWin::effects->property("kiriSwipeVisual").toBool()) {
+        for (KWin::EffectWindow *w : requested) {
+            const auto it = m_windows.find(w);
+            if (it == m_windows.end() || it->late || it->closeStart >= 0 || !animatable(w) || !w->isVisible() || !onShownDesktop(w) || w->isMinimized()
+                || w->isUserMove() || w->isUserResize()) {
+                continue;
+            }
+            const auto wanted = w->window()->moveResizeGeometry();
+            const KWin::RectF frame = w->frameGeometry();
+            if (sameSize(wanted.size(), frame.size())) {
+                continue;
+            }
+            if (offScreen(frame) && offScreen(KWin::RectF(wanted.x(), wanted.y(), wanted.width(), wanted.height()))) {
+                continue;
+            }
+            m_pending.insert(w, frame.size());
+        }
+    }
+    if (m_pending.isEmpty()) {
+        release();
+    } else if (!m_deadline.isActive()) {
+        m_deadline.start();
+    }
+}
+
+void Effect::release()
+{
+    m_deadline.stop();
+    m_pending.clear();
+    const double t = now();
+    for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
+        if (!it->held) {
+            continue;
+        }
+        it->held = false;
+        const KWin::RectF frame = it.key()->frameGeometry();
+        if (!frame.isEmpty() && !it->heldOld.isEmpty()) {
+            retarget(it.key(), *it, it->heldOld, frame, t, false);
+        }
+    }
+    KWin::effects->addRepaintFull();
+}
+
+KWin::RectF Effect::baseRect(const WindowState &s, const KWin::RectF &frame) const
+{
+    if (!s.held) {
+        return frame;
+    }
+    return s.snapshot ? s.heldOld : KWin::RectF(s.heldOld.x(), s.heldOld.y(), frame.width(), frame.height());
+}
+
+void Effect::updateGeometry(KWin::EffectWindow *w, const KWin::RectF &old)
+{
     auto it = m_windows.find(w);
     if (it == m_windows.end()) {
         return;
@@ -493,6 +598,9 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
     // column closed, a width changed) is still animated here, with the sideways part left to the swipe
     bool swipeOwnsX = false;
     if (KWin::effects->property("kiriSwipeVisual").toBool()) {
+        if (s.held) {
+            stopWindow(w, s);
+        }
         // parking and unparking is the swipe's too (parkLift)
         const bool sizeOrHeight = frame.size() != old.size() || (std::fabs(old.y() - frame.y()) >= 0.5 && !parked(old) && !parked(frame));
         if (sizeOrHeight && KWin::effects->property("kiriSwipeSettling").toBool()) {
@@ -524,6 +632,22 @@ void Effect::onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old)
         return;
     }
 
+    if (!swipeOwnsX && transactionOpen()) {
+        if (!s.held) {
+            s.held = true;
+            s.heldOld = old;
+        }
+        s.lastSize = frame.size();
+        KWin::effects->addRepaintFull();
+        return;
+    }
+    const KWin::RectF from = s.held ? s.heldOld : old;
+    s.held = false;
+    retarget(w, s, from, frame, t, swipeOwnsX);
+}
+
+void Effect::retarget(KWin::EffectWindow *w, WindowState &s, const KWin::RectF &old, const KWin::RectF &frame, double t, bool swipeOwnsX)
+{
     qCDebug(KIRI_MOTION) << "geometry" << w->caption() << old << "->" << frame << "snapshot" << s.snapshot;
     const QPointF offset = moveOffset(s, t);
     static const bool trace = qEnvironmentVariableIsSet("KIRI_MOTION_TRACE");
@@ -610,7 +734,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL)
     }
     if (!m_windows.isEmpty()) {
         for (const WindowState &s : std::as_const(m_windows)) {
-            if (s.moving || s.resizing || s.openHold || s.openStart >= 0 || s.closeStart >= 0) {
+            if (s.moving || s.resizing || s.held || s.openHold || s.openStart >= 0 || s.closeStart >= 0) {
                 data.mask |= KWin::Effect::PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS;
                 break;
             }
@@ -626,7 +750,7 @@ void Effect::prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin:
         data.setTransformed();
         data.setTranslucent();
     }
-    if (it != m_windows.constEnd() && (it->moving || it->resizing || it->openHold || it->openStart >= 0 || it->closeStart >= 0)) {
+    if (it != m_windows.constEnd() && (it->moving || it->resizing || it->held || it->openHold || it->openStart >= 0 || it->closeStart >= 0)) {
         data.setTransformed();
         data.setTranslucent();
     }
@@ -650,10 +774,11 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
         return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
     }
 
+    const KWin::RectF base = baseRect(s, frame);
     const QPointF offset = moveOffset(s, t);
-    const QSizeF size = paintedSize(s, frame, t);
-    double x = frame.x() + offset.x();
-    double y = frame.y() + offset.y();
+    const QSizeF size = paintedSize(s, base, t);
+    double x = base.x() + offset.x();
+    double y = base.y() + offset.y();
     double width = size.width();
     double height = size.height();
     double opacity = 1;
@@ -704,7 +829,7 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
     {
         static const bool trace = qEnvironmentVariableIsSet("KIRI_MOTION_TRACE");
         if (trace && w->isNormalWindow()) {
-            qCWarning(KIRI_MOTION).nospace() << "TRACE paint " << qint64(QDateTime::currentMSecsSinceEpoch()) << " " << w->caption() << " ft=" << t << " frame=" << frame << " off=" << offset
+            qCWarning(KIRI_MOTION).nospace() << "TRACE paint " << qint64(QDateTime::currentMSecsSinceEpoch()) << " " << w->caption() << " ft=" << t << " frame=" << base << " off=" << offset
                                              << " size=" << size << " sizeFrom=" << s.sizeFrom << " rs=" << s.resizeStart << " ms=" << s.moveStart << " xs0=" << data.xScale() << " xt0=" << data.xTranslation()
                                              << " mv=" << s.moving << " rz=" << s.resizing;
         }
@@ -715,7 +840,13 @@ KIRI_PAINT_RET Effect::paintWindow(const KWin::RenderTarget &renderTarget, const
     data.setYTranslation(data.yTranslation() + y - frame.y());
     data.multiplyOpacity(opacity);
     if (s.snapshot) {
-        data.setCrossFadeProgress(s.resizing ? NiriAnim::resizeSpring().clampedValue((t - s.resizeStart) * m_speed) : 1.0);
+        double progress = 1.0;
+        if (s.resizing) {
+            progress = NiriAnim::resizeSpring().clampedValue((t - s.resizeStart) * m_speed);
+        } else if (s.held && !sameSize(base.size(), frame.size())) {
+            progress = 0.0;
+        }
+        data.setCrossFadeProgress(progress);
     }
     return KWin::effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
@@ -734,12 +865,12 @@ void Effect::postPaintScreen()
         if (s.resizing && (t - s.resizeStart) * m_speed >= NiriAnim::resizeSpring().duration()) {
             s.resizing = false;
             again = true;
-            if (s.snapshot) {
+            if (s.snapshot && !s.held) {
                 unredirect(w);
                 s.snapshot = false;
             }
         }
-        if (!s.resizing && s.snapshot && t - s.snapshotSince > SnapshotWait) {
+        if (!s.resizing && !s.held && s.snapshot && t - s.snapshotSince > SnapshotWait) {
             unredirect(w);
             s.snapshot = false;
             again = true;

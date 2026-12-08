@@ -17,7 +17,9 @@
 #include <scene/item.h>
 
 #include <QHash>
+#include <QSet>
 #include <QString>
+#include <QTimer>
 #include <QPointF>
 #include <QSizeF>
 
@@ -60,6 +62,10 @@ struct WindowState
     KWin::RectF closedFrame;
     int pid = 0; // of a closing window, to find the window that replaces it
     QString windowClass;
+
+    bool held = false;
+    KWin::RectF heldOld;
+    bool late = false;
 
     double created = 0;
     double lastChange = -1;
@@ -107,6 +113,12 @@ private:
     void manage(KWin::EffectWindow *w);
     bool anyUserResize() const;
     void onGeometryChanged(KWin::EffectWindow *w, const KWin::RectF &old);
+    void updateGeometry(KWin::EffectWindow *w, const KWin::RectF &old);
+    void retarget(KWin::EffectWindow *w, WindowState &s, const KWin::RectF &old, const KWin::RectF &frame, double t, bool swipeOwnsX);
+    void flushRequests();
+    void release();
+    bool transactionOpen() const { return !m_requested.isEmpty() || !m_pending.isEmpty(); }
+    KWin::RectF baseRect(const WindowState &s, const KWin::RectF &frame) const;
     void onAboutToChange(KWin::EffectWindow *w);
     void onClosed(KWin::EffectWindow *w);
     void onAdded(KWin::EffectWindow *w);
@@ -121,6 +133,9 @@ private:
     QSizeF paintedSize(const WindowState &s, const KWin::RectF &frame, double t) const;
 
     QHash<KWin::EffectWindow *, WindowState> m_windows;
+    QSet<KWin::EffectWindow *> m_requested;
+    QHash<KWin::EffectWindow *, QSizeF> m_pending;
+    QTimer m_deadline;
     std::chrono::steady_clock::time_point m_start = std::chrono::steady_clock::now();
     double m_frameTime = 0;
     bool m_capturing = false;
