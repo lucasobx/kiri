@@ -10,6 +10,11 @@
 #include "effect/effecthandler.h"
 #include "virtualdesktops.h"
 
+inline std::chrono::nanoseconds kiriPresentTime(std::chrono::nanoseconds timestamp)
+{
+    return timestamp > std::chrono::nanoseconds::zero() ? timestamp : std::chrono::nanoseconds(std::chrono::steady_clock::now().time_since_epoch());
+}
+
 #ifdef KIRI_KWIN_66
 // the extra prePaint parameter of KWin 6.6
 // 6.6 adds "_core" to the name of a shader file itself (kiri_ring.vert is read as kiri_ring_core.vert), 6.7 reads the name as given
@@ -17,6 +22,7 @@
 #define KIRI_PT_DECL , std::chrono::milliseconds presentTime
 #define KIRI_PT_ARG , presentTime
 #define KIRI_TICK(clock, data) (clock).tick(presentTime)
+#define KIRI_PRESENT_TIME(data) kiriPresentTime(std::chrono::nanoseconds(presentTime))
 
 namespace KWin
 {
@@ -58,6 +64,7 @@ inline void kiriSetCurrentDesktop(KWin::VirtualDesktop *desktop, KWin::LogicalOu
 #define KIRI_PT_DECL
 #define KIRI_PT_ARG
 #define KIRI_TICK(clock, data) (clock).tick((data).view)
+#define KIRI_PRESENT_TIME(data) kiriPresentTime((data).view && (data).view->backendOutput() ? (data).view->nextPresentationTimestamp() : std::chrono::nanoseconds::zero())
 inline KWin::VirtualDesktop *kiriCurrentDesktop(KWin::LogicalOutput *output)
 {
     return KWin::effects->currentDesktop(output);

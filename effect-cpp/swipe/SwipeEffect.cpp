@@ -13,6 +13,7 @@
 #include "../common/PlasmaAccent.h"
 #include <core/rendertarget.h>
 #include <core/renderviewport.h>
+#include <scene/scene.h>
 #include <opengl/glshader.h>
 #include <opengl/glshadermanager.h>
 #include <opengl/glvertexbuffer.h>
@@ -1832,7 +1833,7 @@ bool SwipeEffect::command(const QString &json)
 
 void SwipeEffect::prePaintScreen(ScreenPrePaintData &data KIRI_PT_DECL)
 {
-    m_frameTime = nowSeconds();
+    m_frameTime = std::chrono::duration<double>(KIRI_PRESENT_TIME(data)).count();
     if (m_drag.state != DragVis::State::Off) {
         if (!m_drag.window || (m_drag.state == DragVis::State::Release && (m_frameTime - m_drag.since) * m_speed >= m_drag.spring.duration())) {
             m_drag = DragVis();

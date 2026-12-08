@@ -8,6 +8,7 @@
 
 #include <core/output.h>
 #include <effect/effecthandler.h>
+#include <scene/scene.h>
 #include <scene/windowitem.h>
 #include <window.h>
 
@@ -717,7 +718,7 @@ void Effect::retarget(KWin::EffectWindow *w, WindowState &s, const KWin::RectF &
 
 void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL)
 {
-    m_frameTime = now();
+    m_frameTime = std::chrono::duration<double>(KIRI_PRESENT_TIME(data) - m_start.time_since_epoch()).count();
     if (m_preview.state == PreviewState::Drag && KWin::effects->activeFullScreenEffect()) {
         stopPreview();
     }

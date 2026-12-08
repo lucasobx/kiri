@@ -438,7 +438,7 @@ void Effect::prePaintScreen(KWin::ScreenPrePaintData &data KIRI_PT_DECL)
     // frames, the screencast shows the time of the last of them
     m_screencastPass = data.view && !data.view->backendOutput();
     if (!m_screencastPass) {
-        m_frameTime = clock();
+        m_frameTime = std::chrono::duration<double>(KIRI_PRESENT_TIME(data) - m_clockStart.time_since_epoch()).count();
     }
     KWin::OffscreenEffect::prePaintScreen(data KIRI_PT_ARG);
 }
